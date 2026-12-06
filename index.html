@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Luyện ngắm Billiard</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: #0b0f14; font-family: -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; color: #e6edf3; }
+  #app { position: fixed; inset: 0; }
+  canvas { display: block; touch-action: none; }
+
+  .panel {
+    position: absolute; top: 12px; left: 12px; width: 312px;
+    background: rgba(17,24,33,.93); border: 1px solid #243040; border-radius: 12px;
+    padding: 14px; backdrop-filter: blur(6px); z-index: 10; font-size: 13px;
+    box-shadow: 0 8px 30px rgba(0,0,0,.45); max-height: calc(100vh - 24px); overflow-y: auto;
+  }
+  .panel.hidden { display: none; }
+  .panel h1 { font-size: 15px; margin-bottom: 2px; }
+  .phead { display:flex; align-items:flex-start; justify-content:space-between; }
+  #collapseBtn { flex:0 0 auto; width:28px; height:28px; padding:0; font-size:16px; line-height:1; border-radius:8px; }
+  #showPanel { position:absolute; top:12px; left:12px; z-index:11; display:none;
+    width:auto; padding:10px 14px; font-size:14px; border-radius:10px; background:rgba(17,24,33,.93);
+    border:1px solid #243040; color:#e6edf3; box-shadow:0 8px 30px rgba(0,0,0,.45); }
+  .sub { color: #8b98a8; font-size: 11px; }
+  .row { display: flex; gap: 6px; margin-bottom: 8px; }
+  .lab { font-size: 10px; color: #7b8a9c; margin: 10px 0 4px; text-transform: uppercase; letter-spacing: .6px; }
+  button, select {
+    flex: 1; padding: 8px 6px; border-radius: 8px; border: 1px solid #2c3a4d;
+    background: #182230; color: #cdd9e5; cursor: pointer; font-size: 12px; transition: .12s;
+  }
+  button:hover { background: #202d3e; }
+  button.on { background: #2563eb; border-color: #3b82f6; color: #fff; }
+  .big { font-weight: 600; font-size: 13px; padding: 10px; }
+  .shoot { background: #16a34a; border-color: #22c55e; color: #fff; }
+  .shoot:hover { background: #15803d; }
+  .next { background: #334155; }
+  select { -webkit-appearance: none; appearance: none; text-align: center; }
+  #feedback {
+    margin-top: 10px; padding: 10px; border-radius: 8px; background: #0e1620;
+    border: 1px solid #243040; min-height: 56px; font-size: 13px; line-height: 1.5;
+  }
+  #feedback .err { font-size: 20px; font-weight: 700; }
+  .ok { color: #4ade80; } .bad { color: #f87171; } .mid { color: #fbbf24; } .cy { color:#38bdf8; }
+  .kpis { display: flex; gap: 8px; margin-top: 8px; }
+  .kpi { flex:1; background:#0e1620; border:1px solid #243040; border-radius:8px; padding:6px 4px; text-align:center; }
+  .kpi b { display:block; font-size:16px; } .kpi span { font-size:9px; color:#7b8a9c; text-transform:uppercase; letter-spacing:.4px; }
+  label.chk { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #cdd9e5; cursor: pointer; margin-top: 6px; }
+  table.wk { width:100%; margin-top:8px; border-collapse:collapse; font-size:11px; }
+  table.wk td,table.wk th { padding:3px 4px; text-align:right; color:#aeb9c6; border-top:1px solid #1b2430; }
+  table.wk th { color:#7b8a9c; font-weight:500; font-size:10px; text-transform:uppercase; }
+  table.wk td:first-child,table.wk th:first-child { text-align:left; }
+  table.wk tr.worst td { background:rgba(248,113,113,.12); color:#f3b0b0; }
+  .hud { position:absolute; top:14px; left:50%; transform:translateX(-50%); z-index:9; text-align:center; pointer-events:none; }
+  .hud .ang { font-size:40px; font-weight:800; color:#fff; text-shadow:0 2px 12px rgba(0,0,0,.7); line-height:1; }
+  .hud .meta { font-size:12px; color:#cdd9e5; text-shadow:0 1px 6px #000; margin-top:2px; }
+  .hint { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%);
+    background: rgba(17,24,33,.9); border: 1px solid #243040; border-radius: 10px;
+    padding: 8px 14px; font-size: 12px; color: #8b98a8; z-index: 10; text-align: center; }
+  .hint b { color: #cdd9e5; }
+  @media (max-width: 580px){
+    .panel{ width: calc(100% - 24px); max-height: calc(100vh - 70px); }
+    .hud .ang{ font-size:32px; } .hud{ top:10px; }
+    button, select{ padding:11px 6px; font-size:13px; }
+    label.chk{ font-size:13px; padding:3px 0; }
+    .hint{ font-size:11px; padding:7px 10px; width: calc(100% - 24px); }
+  }
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<div class="hud" id="hud"></div>
+
+<button id="showPanel">☰ Menu</button>
+
+<div class="panel" id="panel">
+  <div class="phead">
+    <div><h1>🎱 Luyện ngắm bi</h1>
+    <div class="sub">Quen mặt góc → nhìn phát bắn luôn</div></div>
+    <button id="collapseBtn" title="Thu gọn">✕</button>
+  </div>
+
+  <div class="lab">Chế độ</div>
+  <div class="row" id="gameRow">
+    <button data-game="learn" class="on">📖 Học</button>
+    <button data-game="quiz">🎯 Đố</button>
+  </div>
+
+  <div class="lab">Cách trả lời</div>
+  <div class="row" id="modeRow">
+    <button data-mode="point" class="on">Điểm</button>
+    <button data-mode="ghost">Bi ma</button>
+    <button data-mode="cue">Cây cơ</button>
+  </div>
+
+  <div class="lab">Góc nhìn</div>
+  <div class="row" id="viewRow">
+    <button data-view="real" class="on">Thật</button>
+    <button data-view="random">Random</button>
+    <button data-view="free">Tự do</button>
+  </div>
+
+  <div class="lab">Luyện góc</div>
+  <div class="row">
+    <select id="drill">
+      <option value="rand">Random (mọi góc)</option>
+      <option value="easy">Dễ (5–20°)</option>
+      <option value="hard">Khó (30–50°)</option>
+      <option value="5">Chỉ 5°</option>
+      <option value="10">Chỉ 10°</option>
+      <option value="15">Chỉ 15°</option>
+      <option value="20">Chỉ 20°</option>
+      <option value="25">Chỉ 25°</option>
+      <option value="30">Chỉ 30°</option>
+      <option value="35">Chỉ 35°</option>
+      <option value="40">Chỉ 40°</option>
+      <option value="45">Chỉ 45°</option>
+    </select>
+  </div>
+
+  <div class="row" style="margin-top:2px">
+    <button id="shootBtn" class="big shoot">Bắn 🎯 <span style="opacity:.6">(Space)</span></button>
+    <button id="nextBtn" class="big next">Câu mới (N)</button>
+  </div>
+
+  <label class="chk"><input type="checkbox" id="showHint"> Hiện gợi ý — bi ma + góc (H)</label>
+  <label class="chk"><input type="checkbox" id="autoNext"> Tự chuyển câu khi vào lỗ</label>
+  <label class="chk"><input type="checkbox" id="showCue" checked> Vẽ đường bi cái sau va chạm (luật 90°)</label>
+
+  <div id="feedback">Chế độ <b>Học</b>: nhìn góc + bi ma, tập ngắm rồi bấm <b>Bắn</b>.</div>
+
+  <div class="kpis">
+    <div class="kpi"><b id="kStreak" class="ok">0</b><span>Chuỗi</span></div>
+    <div class="kpi"><b id="kPot">0%</b><span>Vào lỗ</span></div>
+    <div class="kpi"><b id="kAvg">–</b><span>Lệch TB</span></div>
+  </div>
+
+  <table class="wk" id="wkTable">
+    <thead><tr><th>Dải góc</th><th>Câu</th><th>Vào</th><th>Lệch TB</th></tr></thead>
+    <tbody></tbody>
+  </table>
+  <div class="sub" style="margin-top:6px">Bảng trên chỉ điểm yếu của mày — dải nào đỏ là hay trượt nhất.</div>
+</div>
+
+<div class="hint">
+  <b>1 ngón / chuột trái</b>: ngắm &nbsp;·&nbsp; <b>2 ngón / chuột phải</b>: xoay &amp; zoom &nbsp;·&nbsp; <b>Space</b>: bắn &nbsp;·&nbsp; <b>N</b>: câu mới
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+// ---------- constants ----------
+const R = 0.3, D = 2 * R;
+const HL = 12, HW = 6;
+const CAPTURE = 0.72;
+const POCKETS = [
+  {x:-HL,z:-HW},{x:HL,z:-HW},{x:-HL,z:HW},{x:HL,z:HW},{x:0,z:-HW},{x:0,z:HW}
+];
+const THETAS = [5,8,10,12,15,18,20,22,25,28,30,35,40,45,50];
+
+// ---------- scene ----------
+const app = document.getElementById('app');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b0f14);
+const camera = new THREE.PerspectiveCamera(52, innerWidth/innerHeight, 0.1, 500);
+const renderer = new THREE.WebGLRenderer({ antialias:true });
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+app.appendChild(renderer.domElement);
+
+scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+const keyL = new THREE.DirectionalLight(0xffffff, 1.15);
+keyL.position.set(6, 20, 8); keyL.castShadow = true;
+keyL.shadow.mapSize.set(2048,2048);
+const sc = keyL.shadow.camera; sc.left=-20; sc.right=20; sc.top=20; sc.bottom=-20; sc.near=1; sc.far=60;
+scene.add(keyL);
+scene.add(new THREE.DirectionalLight(0x88aaff, 0.25).translateY(10));
+
+// ---------- table ----------
+const RAIL = 0.9, SKIRT = 0.8;
+const felt = new THREE.Mesh(
+  new THREE.BoxGeometry((HL+RAIL)*2, 0.4, (HW+RAIL)*2),
+  new THREE.MeshStandardMaterial({ color:0x1f7a4d, roughness:.9 }));
+felt.position.y = -0.2; felt.receiveShadow = true; scene.add(felt);
+const cloth = new THREE.Mesh(
+  new THREE.PlaneGeometry(HL*2, HW*2),
+  new THREE.MeshStandardMaterial({ color:0x24905c, roughness:.95 }));
+cloth.rotation.x = -Math.PI/2; cloth.position.y = 0.001; cloth.receiveShadow = true; scene.add(cloth);
+
+const woodMat = new THREE.MeshStandardMaterial({ color:0x5b3a21, roughness:.6 });
+function addRail(w,d,x,z){
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w,0.7,d), woodMat);
+  m.position.set(x,0.15,z); m.castShadow = m.receiveShadow = true; scene.add(m);
+}
+addRail((HL+RAIL)*2, SKIRT, 0, -(HW+RAIL)+SKIRT/2);
+addRail((HL+RAIL)*2, SKIRT, 0,  (HW+RAIL)-SKIRT/2);
+addRail(SKIRT, (HW+RAIL)*2, -(HL+RAIL)+SKIRT/2, 0);
+addRail(SKIRT, (HW+RAIL)*2,  (HL+RAIL)-SKIRT/2, 0);
+
+const pocketMeshes = [];
+POCKETS.forEach(p=>{
+  const m = new THREE.Mesh(new THREE.CircleGeometry(0.62, 28),
+    new THREE.MeshStandardMaterial({ color:0x05070a, roughness:1 }));
+  m.rotation.x = -Math.PI/2; m.position.set(p.x, 0.01, p.z); scene.add(m);
+  // highlight ring (shows the target pocket)
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.66, 0.9, 32),
+    new THREE.MeshBasicMaterial({ color:0xfbbf24, transparent:true, opacity:.9, side:THREE.DoubleSide }));
+  ring.rotation.x = -Math.PI/2; ring.position.set(p.x, 0.02, p.z); ring.visible=false; scene.add(ring);
+  pocketMeshes.push(ring);
+});
+
+// ---------- balls ----------
+function ball(color){
+  const m = new THREE.Mesh(new THREE.SphereGeometry(R, 40, 40),
+    new THREE.MeshStandardMaterial({ color, roughness:.25, metalness:.05 }));
+  m.castShadow = true; m.position.y = R; scene.add(m); return m;
+}
+const cueBall = ball(0xf7f5ea);
+const objBall = ball(0xd81e2c);
+
+const ghostTrue = new THREE.Mesh(new THREE.SphereGeometry(R,32,32),
+  new THREE.MeshStandardMaterial({ color:0x4ade80, transparent:true, opacity:.4 }));
+ghostTrue.position.y = R; ghostTrue.visible = false; scene.add(ghostTrue);
+
+const guessGhost = new THREE.Mesh(new THREE.SphereGeometry(R,32,32),
+  new THREE.MeshStandardMaterial({ color:0x38bdf8, transparent:true, opacity:.3 }));
+guessGhost.position.y = R; guessGhost.visible = false; scene.add(guessGhost);
+
+const guessDot = new THREE.Mesh(new THREE.SphereGeometry(0.09,20,20),
+  new THREE.MeshBasicMaterial({ color:0x38bdf8 }));
+guessDot.visible = false; scene.add(guessDot);
+
+function mkLine(color){
+  const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]);
+  const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color }));
+  scene.add(l); return l;
+}
+const guessLine = mkLine(0x38bdf8);
+const idealLine = mkLine(0x4ade80);
+const obIdealLine = mkLine(0x4ade80);
+const cuePathLine = mkLine(0xfbbf24);
+[guessLine,idealLine,obIdealLine,cuePathLine].forEach(l=>l.visible=false);
+function setLine(line, a, b){
+  line.geometry.setFromPoints([new THREE.Vector3(a.x,R,a.z), new THREE.Vector3(b.x,R,b.z)]);
+  line.visible = true;
+}
+
+const cue = new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.11,9,18),
+  new THREE.MeshStandardMaterial({ color:0xcaa06a, roughness:.5 }));
+cue.visible = false; scene.add(cue);
+
+// ---------- 2D helpers ----------
+const V = (x,z)=>({x,z});
+const sub = (a,b)=>V(a.x-b.x, a.z-b.z);
+const add = (a,b)=>V(a.x+b.x, a.z+b.z);
+const mul = (a,k)=>V(a.x*k, a.z*k);
+const dot = (a,b)=>a.x*b.x + a.z*b.z;
+const len = a=>Math.hypot(a.x,a.z);
+const norm = a=>{ const l=len(a)||1; return V(a.x/l, a.z/l); };
+const rot = (a,ang)=>V(a.x*Math.cos(ang)-a.z*Math.sin(ang), a.x*Math.sin(ang)+a.z*Math.cos(ang));
+const deg = r=>r*180/Math.PI;
+
+// ---------- state ----------
+let shot = null;
+let guessDir = null;
+let phase = 'aim';
+let gameMode = 'learn', mode = 'point', viewMode = 'real';
+let targetPocketIndex = 0;
+const stats = { att:0, pot:0, sumErr:0, scored:0, streak:0, best:0 };
+const buckets = [
+  { lo:0, hi:13, label:'≤12°', att:0, pot:0, sumErr:0 },
+  { lo:13, hi:23, label:'13–22°', att:0, pot:0, sumErr:0 },
+  { lo:23, hi:33, label:'23–32°', att:0, pot:0, sumErr:0 },
+  { lo:33, hi:999, label:'≥33°', att:0, pot:0, sumErr:0 },
+];
+
+function pickTheta(){
+  const d = drillSel.value;
+  if (d === 'rand') return THETAS[(Math.random()*THETAS.length)|0];
+  if (d === 'easy') { const p=[5,8,10,12,15,18,20]; return p[(Math.random()*p.length)|0]; }
+  if (d === 'hard') { const p=[30,35,40,45,50]; return p[(Math.random()*p.length)|0]; }
+  return +d;
+}
+
+function randShot(){
+  const degTheta = pickTheta();
+  for (let tries=0; tries<300; tries++){
+    const pkIdx = (Math.random()*POCKETS.length)|0;
+    const pk = POCKETS[pkIdx];
+    const P = V(pk.x, pk.z);
+    const OB = V((Math.random()*2-1)*(HL-2.5), (Math.random()*2-1)*(HW-2.0));
+    const dOP = sub(P, OB);
+    if (len(dOP) < 4) continue;
+    const that = norm(dOP);
+    const G = sub(OB, mul(that, D));
+    const theta = degTheta * Math.PI/180;
+    const side = Math.random()<.5 ? 1 : -1;
+    const c = rot(that, side*theta);
+    const L = 3 + Math.random()*6;
+    const CB = sub(G, mul(c, L));
+    if (Math.abs(CB.x) > HL-1 || Math.abs(CB.z) > HW-1) continue;
+    if (len(sub(CB,OB)) < 2.2) continue;
+    return { OB, CB, P, that, G, theta, side, degTheta, pkIdx };
+  }
+  const that = norm(V(HL,HW));
+  return { OB:V(0,0), CB:V(-7,-2), P:V(HL,HW), that, G:sub(V(0,0),mul(that,D)),
+           theta:degTheta*Math.PI/180, side:1, degTheta, pkIdx:3 };
+}
+
+// ---------- camera ----------
+let camTarget = new THREE.Vector3(0,R,0);
+let az = 0, polar = 1.0, radius = 18;
+let orbiting = false, lastX=0, lastY=0;
+
+function placeCamera(){
+  const v = sub(shot.CB, shot.OB);
+  const dCO = len(v);
+  az = Math.atan2(v.z, v.x);
+  const focus = add(shot.CB, mul(sub(shot.OB, shot.CB), 0.5));
+  camTarget.set(focus.x, R, focus.z);
+  radius = Math.max(9, dCO*0.75 + 6.5);
+  if (viewMode === 'real'){ polar = 1.0; }
+  else if (viewMode === 'random'){
+    az += (Math.random()*2-1)*1.0;
+    polar = 0.5 + Math.random()*0.8;
+    radius = dCO*0.7 + 7 + Math.random()*6;
+  } else { polar = 0.72; radius = dCO*0.8 + 10; }
+  updateCam();
+}
+function updateCam(){
+  polar = Math.max(0.12, Math.min(1.45, polar));
+  camera.position.set(
+    camTarget.x + radius*Math.sin(polar)*Math.cos(az),
+    camTarget.y + radius*Math.cos(polar),
+    camTarget.z + radius*Math.sin(polar)*Math.sin(az));
+  camera.lookAt(camTarget);
+}
+
+// ---------- input ----------
+const ray = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+const plane = new THREE.Plane(new THREE.Vector3(0,1,0), -R);
+
+// unified pointer manager: mouse + touch
+const pointers = new Map();
+let gesture = null;          // 'aim' | 'orbit'
+let lastCentroid = null, pinchDist = 0;
+const el = renderer.domElement;
+
+function centroid(){
+  let x=0,y=0,n=0; for (const p of pointers.values()){ x+=p.x; y+=p.y; n++; }
+  return n ? {x:x/n, y:y/n} : null;
+}
+function twoDist(){
+  const a=[...pointers.values()]; if(a.length<2) return 0;
+  return Math.hypot(a[0].x-a[1].x, a[0].y-a[1].y);
+}
+const clampR = r => Math.max(6, Math.min(70, r));
+
+el.addEventListener('contextmenu', e=>e.preventDefault());
+el.addEventListener('pointerdown', e=>{
+  el.setPointerCapture && el.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, {x:e.clientX, y:e.clientY});
+  if (pointers.size === 1){
+    if (e.pointerType==='mouse' && (e.button===2 || e.shiftKey)){ gesture='orbit'; lastCentroid=centroid(); }
+    else { gesture='aim'; if (phase==='aim') aimAt(e); }
+  } else if (pointers.size === 2){
+    gesture='orbit'; lastCentroid=centroid(); pinchDist=twoDist();
+  }
+});
+addEventListener('pointermove', e=>{
+  const p = pointers.get(e.pointerId); if (!p) return;
+  p.x=e.clientX; p.y=e.clientY;
+  if (gesture==='orbit'){
+    const c=centroid();
+    if (lastCentroid){ az -= (c.x-lastCentroid.x)*0.006; polar -= (c.y-lastCentroid.y)*0.006; }
+    lastCentroid=c;
+    if (pointers.size>=2){ const d=twoDist(); if (pinchDist && d){ radius=clampR(radius*pinchDist/d); } pinchDist=d; }
+    updateCam();
+  } else if (gesture==='aim' && phase==='aim'){ aimAt(e); }
+});
+function endPointer(e){
+  pointers.delete(e.pointerId);
+  if (pointers.size===0) gesture=null;
+  else { gesture='orbit'; lastCentroid=centroid(); pinchDist=twoDist(); } // keep orbiting with remaining finger
+}
+addEventListener('pointerup', endPointer);
+addEventListener('pointercancel', endPointer);
+el.addEventListener('wheel', e=>{
+  e.preventDefault(); radius = clampR(radius * (1 + Math.sign(e.deltaY)*0.08)); updateCam();
+}, {passive:false});
+
+function pointerToField(e){
+  const r = renderer.domElement.getBoundingClientRect();
+  ndc.x = ((e.clientX-r.left)/r.width)*2 - 1;
+  ndc.y = -((e.clientY-r.top)/r.height)*2 + 1;
+  ray.setFromCamera(ndc, camera);
+  const hit = ray.intersectObject(objBall, false)[0];
+  if (hit) return V(hit.point.x, hit.point.z);
+  const p = new THREE.Vector3();
+  if (ray.ray.intersectPlane(plane, p)) return V(p.x, p.z);
+  return null;
+}
+function aimAt(e){
+  const pt = pointerToField(e);
+  if (!pt) return;
+  guessDir = norm(sub(pt, shot.CB));
+  drawGuess(pt);
+}
+function orientCue(a,b){
+  const A = new THREE.Vector3(a.x,R,a.z), B = new THREE.Vector3(b.x,R,b.z);
+  cue.position.copy(A).add(B).multiplyScalar(0.5);
+  const dir = new THREE.Vector3().subVectors(B,A).normalize();
+  cue.setRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0), dir));
+}
+function drawGuess(pt){
+  guessGhost.visible = guessDot.visible = cue.visible = false;
+  const far = add(shot.CB, mul(guessDir, 40));
+  if (mode === 'point'){
+    guessDot.position.set(pt.x, R, pt.z); guessDot.visible = true;
+    setLine(guessLine, shot.CB, pt);
+  } else if (mode === 'ghost'){
+    guessGhost.position.set(pt.x, R, pt.z); guessGhost.visible = true;
+    setLine(guessLine, shot.CB, pt);
+  } else {
+    setLine(guessLine, shot.CB, far);
+    const back = add(shot.CB, mul(guessDir, -R-0.2));
+    const tail = add(back, mul(guessDir, -4.5));
+    cue.visible = true; orientCue(back, tail);
+  }
+}
+
+// ---------- physics ----------
+function solveContact(Q, d){
+  const w = sub(Q, shot.OB);
+  const b = dot(w,d);
+  const c = dot(w,w) - D*D;
+  const disc = b*b - c;
+  if (disc < 0) return null;
+  const t = -b - Math.sqrt(disc);
+  if (t <= 0) return null;
+  return add(Q, mul(d, t));
+}
+function pocketDistance(from, dir){
+  const w = sub(shot.P, from);
+  const proj = dot(w, dir);
+  if (proj <= 0) return { dist: Infinity, reach: -1 };
+  const closest = sub(w, mul(dir, proj));
+  return { dist: len(closest), reach: proj };
+}
+function distToRail(from, dir){
+  let best = 40; const cand = [];
+  if (dir.x>1e-6) cand.push((HL-from.x)/dir.x);
+  if (dir.x<-1e-6) cand.push((-HL-from.x)/dir.x);
+  if (dir.z>1e-6) cand.push((HW-from.z)/dir.z);
+  if (dir.z<-1e-6) cand.push((-HW-from.z)/dir.z);
+  cand.forEach(t=>{ if (t>0) best = Math.min(best, t); });
+  return Math.max(2, best);
+}
+
+let anim = null;
+function shoot(){
+  if (phase !== 'aim' || !guessDir) return;
+  const Gc = solveContact(shot.CB, guessDir);
+  phase = 'anim';
+  if (!Gc){ anim = { type:'whiff', from:{...shot.CB}, dir:guessDir, s:0 }; return; }
+  const oDir = norm(sub(shot.OB, Gc));
+  const inDir = norm(sub(Gc, shot.CB));
+  // cue ball tangent (90° rule): component of incoming velocity perpendicular to line of centers
+  let cueTan = sub(inDir, mul(oDir, dot(inDir, oDir)));
+  cueTan = (len(cueTan) < 1e-4) ? null : norm(cueTan);
+  const pd = pocketDistance(shot.OB, oDir);
+  const potted = pd.dist < CAPTURE;
+  const angErr = deg(Math.acos(Math.max(-1,Math.min(1, dot(oDir, shot.that)))));
+  anim = { type:'shot', potted, angErr, pd, oDir, cueTan,
+    cbFrom:{...shot.CB}, cbTo:Gc, obFrom:{...shot.OB}, obDir:oDir, s:0, stage:0 };
+}
+
+function applyResult(a){
+  stats.att++;
+  const b = buckets.find(x=> shot.degTheta >= x.lo && shot.degTheta < x.hi);
+  if (b) b.att++;
+  if (a.whiff){
+    stats.streak = 0;
+    setFeedback(`<span class="err bad">Trượt hẳn</span><br>Đường cơ không chạm được bi — lệch quá nhiều.` +
+      angleNote());
+  } else {
+    stats.sumErr += a.angErr; stats.scored++;
+    if (b) b.sumErr += a.angErr;
+    if (a.potted){ stats.pot++; stats.streak++; stats.best=Math.max(stats.best,stats.streak); if(b)b.pot++; }
+    else stats.streak = 0;
+    const e = a.angErr;
+    const cls = e < 1.5 ? 'ok' : e < 4 ? 'mid' : 'bad';
+    const verdict = a.potted ? `<span class="err ok">VÀO LỖ! 🎉</span>`
+                             : `<span class="err ${cls}">Trượt</span>`;
+    setFeedback(`${verdict}&nbsp; lệch <b>${e.toFixed(1)}°</b>` + angleNote());
+  }
+  updateKPIs();
+  revealAnswer(a);
+  if (a.potted && autoNextChk.checked) setTimeout(()=>{ if(phase==='result') newShot(); }, 1300);
+}
+function angleNote(){
+  const t = shot.theta;
+  return `<br><span class="sub">Góc cắt: <b class="cy">${shot.degTheta}°</b> → ` +
+    `ngắm tâm bi cái lệch <b>${(2*Math.sin(t)).toFixed(2)}R</b> khỏi tâm bi ` +
+    `(${fractionName(t)}).</span>`;
+}
+function fractionName(t){
+  const f = 1 - Math.sin(t); // overlap fraction
+  if (f > 0.93) return 'gần full bi';
+  if (f > 0.8) return '~7/8 bi';
+  if (f > 0.68) return '~3/4 bi';
+  if (f > 0.56) return '~5/8 bi';
+  if (f > 0.43) return '~1/2 bi (mép)';
+  if (f > 0.3) return '~3/8 bi';
+  if (f > 0.18) return '~1/4 bi mỏng';
+  return 'lát mỏng';
+}
+function updateKPIs(){
+  document.getElementById('kStreak').textContent = stats.streak;
+  document.getElementById('kPot').textContent =
+    stats.att ? Math.round(stats.pot/stats.att*100)+'%' : '0%';
+  document.getElementById('kAvg').textContent =
+    stats.scored ? (stats.sumErr/stats.scored).toFixed(1)+'°' : '–';
+  // weakness table
+  const body = document.querySelector('#wkTable tbody');
+  let worstErr = -1, worstIdx = -1;
+  buckets.forEach((b,i)=>{ if (b.att>=2){ const ae=b.sumErr/b.att; if(ae>worstErr){worstErr=ae;worstIdx=i;} }});
+  body.innerHTML = buckets.map((b,i)=>{
+    const ae = b.att ? (b.sumErr/b.att).toFixed(1)+'°' : '–';
+    const pp = b.att ? Math.round(b.pot/b.att*100)+'%' : '–';
+    return `<tr class="${i===worstIdx?'worst':''}"><td>${b.label}</td><td>${b.att}</td><td>${pp}</td><td>${ae}</td></tr>`;
+  }).join('');
+}
+
+function revealAnswer(a){
+  ghostTrue.position.set(shot.G.x, R, shot.G.z); ghostTrue.visible = true;
+  setLine(idealLine, shot.CB, shot.G);
+  setLine(obIdealLine, shot.OB, shot.P);
+  if (a && a.type==='shot' && a.cueTan && showCueChk.checked){
+    const from = a.cbTo;
+    setLine(cuePathLine, from, add(from, mul(a.cueTan, 4.5)));
+  } else cuePathLine.visible = false;
+}
+
+// ---------- round control ----------
+function newShot(){
+  shot = randShot();
+  guessDir = null; phase = 'aim'; anim = null;
+  cueBall.position.set(shot.CB.x, R, shot.CB.z);
+  objBall.position.set(shot.OB.x, R, shot.OB.z);
+  objBall.visible = true;
+  ghostTrue.visible = guessGhost.visible = guessDot.visible = cue.visible = false;
+  guessLine.visible = idealLine.visible = obIdealLine.visible = cuePathLine.visible = false;
+  pocketMeshes.forEach((m,i)=> m.visible = (i===shot.pkIdx));
+  applyHintVisibility();
+  updateHUD();
+  setFeedback(gameMode==='learn'
+    ? 'Nhìn góc + bi ma, tập ngắm rồi bấm <b>Bắn</b>.'
+    : 'Ngắm điểm rồi bấm <b>Bắn</b>. Góc được giấu — đoán đi!');
+  placeCamera();
+}
+function applyHintVisibility(){
+  const show = (gameMode==='learn') || showHintChk.checked;
+  if (show && phase==='aim'){
+    ghostTrue.position.set(shot.G.x,R,shot.G.z); ghostTrue.visible = true;
+    setLine(idealLine, shot.CB, shot.G);
+  } else if (phase==='aim'){ ghostTrue.visible = false; idealLine.visible = false; }
+  updateHUD();
+}
+function updateHUD(){
+  const hud = document.getElementById('hud');
+  const showAng = (gameMode==='learn' || showHintChk.checked) && phase==='aim';
+  if (showAng && shot){
+    hud.innerHTML = `<div class="ang">${shot.degTheta}°</div>` +
+      `<div class="meta">ngắm lệch ${(2*Math.sin(shot.theta)).toFixed(2)}R · ${fractionName(shot.theta)}</div>`;
+  } else hud.innerHTML = '';
+}
+function setFeedback(html){ document.getElementById('feedback').innerHTML = html; }
+
+// ---------- UI wiring ----------
+const showHintChk = document.getElementById('showHint');
+const autoNextChk = document.getElementById('autoNext');
+const showCueChk  = document.getElementById('showCue');
+const drillSel    = document.getElementById('drill');
+
+document.getElementById('gameRow').addEventListener('click', e=>{
+  const b = e.target.closest('button'); if(!b) return;
+  gameMode = b.dataset.game;
+  [...e.currentTarget.children].forEach(x=>x.classList.toggle('on', x===b));
+  if (gameMode==='learn') showHintChk.checked = false; // learn forces hint via logic
+  newShot();
+});
+document.getElementById('modeRow').addEventListener('click', e=>{
+  const b = e.target.closest('button'); if(!b) return;
+  mode = b.dataset.mode;
+  [...e.currentTarget.children].forEach(x=>x.classList.toggle('on', x===b));
+  guessGhost.visible = guessDot.visible = cue.visible = false;
+  if (guessDir && phase==='aim'){ const far=add(shot.CB,mul(guessDir,8)); drawGuess(far); }
+});
+document.getElementById('viewRow').addEventListener('click', e=>{
+  const b = e.target.closest('button'); if(!b) return;
+  viewMode = b.dataset.view;
+  [...e.currentTarget.children].forEach(x=>x.classList.toggle('on', x===b));
+  placeCamera();
+});
+document.getElementById('shootBtn').onclick = shoot;
+document.getElementById('nextBtn').onclick = newShot;
+showHintChk.onchange = applyHintVisibility;
+showCueChk.onchange = ()=>{ if(phase==='result'&&anim) revealAnswer(anim); };
+drillSel.onchange = newShot;
+
+// panel collapse / show
+const panelEl = document.getElementById('panel');
+const showPanelBtn = document.getElementById('showPanel');
+function setPanel(open){
+  panelEl.classList.toggle('hidden', !open);
+  showPanelBtn.style.display = open ? 'none' : 'block';
+}
+document.getElementById('collapseBtn').onclick = ()=> setPanel(false);
+showPanelBtn.onclick = ()=> setPanel(true);
+if (innerWidth < 580) setPanel(false);   // start collapsed on phones
+
+addEventListener('keydown', e=>{
+  if (e.target.tagName==='SELECT') return;
+  if (e.code==='Space'){ e.preventDefault(); shoot(); }
+  else if (e.key==='n'||e.key==='N'){ newShot(); }
+  else if (e.key==='h'||e.key==='H'){ showHintChk.checked=!showHintChk.checked; applyHintVisibility(); }
+});
+
+// ---------- loop ----------
+const clock = new THREE.Clock();
+function tick(){
+  requestAnimationFrame(tick);
+  const dt = Math.min(0.05, clock.getDelta());
+  if (phase === 'anim' && anim){
+    if (anim.type === 'whiff'){
+      anim.s += dt;
+      const p = Math.min(1, anim.s/0.8);
+      const pos = add(anim.from, mul(anim.dir, p*12));
+      cueBall.position.set(pos.x, R, pos.z);
+      if (p>=1){ phase='result'; applyResult({whiff:true}); }
+    } else if (anim.stage === 0){
+      anim.s += dt;
+      const total = len(sub(anim.cbTo, anim.cbFrom));
+      const p = Math.min(1, (anim.s*14)/Math.max(0.001,total));
+      const pos = add(anim.cbFrom, mul(sub(anim.cbTo,anim.cbFrom), p));
+      cueBall.position.set(pos.x, R, pos.z);
+      if (p>=1){ anim.stage=1; anim.s=0; }
+    } else if (anim.stage === 1){
+      anim.s += dt;
+      const reach = anim.potted ? anim.pd.reach : distToRail(anim.obFrom, anim.obDir);
+      const p = Math.min(1, (anim.s*13)/reach);
+      const pos = add(anim.obFrom, mul(anim.obDir, p*reach));
+      objBall.position.set(pos.x, R, pos.z);
+      // cue ball drifts a little along tangent for realism
+      if (anim.cueTan){
+        const cp = add(anim.cbTo, mul(anim.cueTan, Math.min(2.2, anim.s*6)));
+        cueBall.position.set(cp.x, R, cp.z);
+      }
+      if (p>=1){ if (anim.potted){ anim.stage=2; anim.s=0; } else { phase='result'; applyResult(anim); } }
+    } else if (anim.stage === 2){
+      anim.s += dt;
+      objBall.position.set(shot.P.x, R - anim.s*3, shot.P.z);
+      if (anim.s > 0.35){ objBall.visible=false; phase='result'; applyResult(anim); }
+    }
+  }
+  renderer.render(scene, camera);
+}
+
+addEventListener('resize', ()=>{
+  camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+updateKPIs();
+newShot();
+tick();
+</script>
+</body>
+</html>
