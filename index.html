@@ -59,7 +59,19 @@
     background: rgba(17,24,33,.9); border: 1px solid #243040; border-radius: 10px;
     padding: 8px 14px; font-size: 12px; color: #8b98a8; z-index: 10; text-align: center; }
   .hint b { color: #cdd9e5; }
+  #banner { position:absolute; top:72px; left:50%; transform:translateX(-50%); z-index:10; display:none;
+    background:rgba(14,22,32,.96); border:1px solid #243040; border-radius:12px; padding:9px 18px;
+    text-align:center; box-shadow:0 8px 30px rgba(0,0,0,.55); max-width:92vw; }
+  #banner .v { font-size:22px; font-weight:800; line-height:1.1; }
+  #banner .d { font-size:12px; color:#cdd9e5; margin-top:2px; }
+  #fabs { position:absolute; right:16px; bottom:20px; z-index:11; display:none; align-items:center; gap:14px; }
+  #fabs button { border-radius:50%; box-shadow:0 6px 22px rgba(0,0,0,.55); border:none; font-weight:800; }
+  #fabShoot { width:82px; height:82px; background:#16a34a; color:#fff; font-size:17px; }
+  #fabShoot:active { background:#15803d; }
+  #fabNext { width:58px; height:58px; background:rgba(51,65,85,.95); color:#e6edf3; font-size:22px; }
   @media (max-width: 580px){
+    #fabs { display:flex; }
+    .hint { display:none; }
     .panel{ width: calc(100% - 24px); max-height: calc(100vh - 70px); }
     .hud .ang{ font-size:32px; } .hud{ top:10px; }
     button, select{ padding:11px 6px; font-size:13px; }
@@ -72,6 +84,7 @@
 <div id="app"></div>
 
 <div class="hud" id="hud"></div>
+<div id="banner"></div>
 
 <button id="showPanel">☰ Menu</button>
 
@@ -145,7 +158,12 @@
 </div>
 
 <div class="hint">
-  <b>1 ngón / chuột trái</b>: ngắm &nbsp;·&nbsp; <b>2 ngón / chuột phải</b>: xoay &amp; zoom &nbsp;·&nbsp; <b>Space</b>: bắn &nbsp;·&nbsp; <b>N</b>: câu mới
+  <b>1 ngón / chuột trái</b>: kéo để ngắm &nbsp;·&nbsp; <b>2 ngón / chuột phải</b>: xoay &amp; zoom &nbsp;·&nbsp; <b>Space</b>: bắn &nbsp;·&nbsp; <b>N</b>: câu mới
+</div>
+
+<div id="fabs">
+  <button id="fabNext" title="Câu mới">↻</button>
+  <button id="fabShoot">BẮN</button>
 </div>
 
 <script type="importmap">
@@ -247,7 +265,8 @@ const guessLine = mkLine(0x38bdf8);
 const idealLine = mkLine(0x4ade80);
 const obIdealLine = mkLine(0x4ade80);
 const cuePathLine = mkLine(0xfbbf24);
-[guessLine,idealLine,obIdealLine,cuePathLine].forEach(l=>l.visible=false);
+const obPredLine = mkLine(0x7dd3fc);   // live predicted object-ball path (assist)
+[guessLine,idealLine,obIdealLine,cuePathLine,obPredLine].forEach(l=>l.visible=false);
 function setLine(line, a, b){
   line.geometry.setFromPoints([new THREE.Vector3(a.x,R,a.z), new THREE.Vector3(b.x,R,b.z)]);
   line.visible = true;
@@ -271,6 +290,8 @@ const deg = r=>r*180/Math.PI;
 // ---------- state ----------
 let shot = null;
 let guessDir = null;
+let aimAngle = 0, aimStartX = 0, aimStartAngle = 0;
+const AIM_SENS = 0.0042;   // touch: rad per px of horizontal drag
 let phase = 'aim';
 let gameMode = 'learn', mode = 'point', viewMode = 'real';
 let targetPocketIndex = 0;
@@ -368,7 +389,7 @@ const clampR = r => Math.max(6, Math.min(70, r));
 
 el.addEventListener('contextmenu', e=>e.preventDefault());
 el.addEventListener('pointerdown', e=>{
-  el.setPointerCapture && el.setPointerCapture(e.pointerId);
+  try { el.setPointerCapture && el.setPointerCapture(e.pointerId); } catch(_){}
   pointers.set(e.pointerId, {x:e.clientX, y:e.clientY});
   if (pointers.size >= 2){
     // two (or more) fingers → deliberate camera control; abandon any aim gesture
@@ -376,7 +397,11 @@ el.addEventListener('pointerdown', e=>{
   } else {
     // first/only pointer
     if (e.pointerType==='mouse' && (e.button===2 || e.shiftKey)){ gesture='orbit'; lastCentroid=centroid(); }
-    else if (phase==='aim'){ gesture='aim'; aimAt(e); }
+    else if (phase==='aim'){
+      gesture='aim';
+      if (e.pointerType==='mouse'){ setAimFromPoint(pointerToField(e)); }
+      else { aimStartX = e.clientX; aimStartAngle = aimAngle; }  // relative drag: don't jump
+    }
     else gesture=null;
   }
 });
@@ -392,7 +417,10 @@ addEventListener('pointermove', e=>{
     lastCentroid=c;
     if (pointers.size>=2){ const d=twoDist(); if (pinchDist && d){ radius=clampR(radius*pinchDist/d); } pinchDist=d; }
     updateCam();
-  } else if (gesture==='aim' && pointers.size===1 && phase==='aim'){ aimAt(e); }
+  } else if (gesture==='aim' && pointers.size===1 && phase==='aim'){
+    if (e.pointerType==='mouse'){ setAimFromPoint(pointerToField(e)); }
+    else { aimTouchMove(e.clientX - aimStartX); }
+  }
 });
 function endPointer(e){
   pointers.delete(e.pointerId);
@@ -417,11 +445,20 @@ function pointerToField(e){
   if (ray.ray.intersectPlane(plane, p)) return V(p.x, p.z);
   return null;
 }
-function aimAt(e){
-  const pt = pointerToField(e);
+// absolute aim (mouse): point the shot at the clicked felt point
+function setAimFromPoint(pt){
   if (!pt) return;
-  guessDir = norm(sub(pt, shot.CB));
-  drawGuess(pt);
+  aimAngle = Math.atan2(pt.z - shot.CB.z, pt.x - shot.CB.x);
+  applyAim();
+}
+// relative aim (touch): drag anywhere to rotate — finger stays away from the balls
+function aimTouchMove(dx){
+  aimAngle = aimStartAngle + dx * AIM_SENS;
+  applyAim();
+}
+function applyAim(){
+  guessDir = { x: Math.cos(aimAngle), z: Math.sin(aimAngle) };
+  drawPreview();
 }
 function orientCue(a,b){
   const A = new THREE.Vector3(a.x,R,a.z), B = new THREE.Vector3(b.x,R,b.z);
@@ -429,21 +466,30 @@ function orientCue(a,b){
   const dir = new THREE.Vector3().subVectors(B,A).normalize();
   cue.setRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0), dir));
 }
-function drawGuess(pt){
+function drawPreview(){
   guessGhost.visible = guessDot.visible = cue.visible = false;
+  const Gc = solveContact(shot.CB, guessDir);
   const far = add(shot.CB, mul(guessDir, 40));
-  if (mode === 'point'){
-    guessDot.position.set(pt.x, R, pt.z); guessDot.visible = true;
-    setLine(guessLine, shot.CB, pt);
-  } else if (mode === 'ghost'){
-    guessGhost.position.set(pt.x, R, pt.z); guessGhost.visible = true;
-    setLine(guessLine, shot.CB, pt);
-  } else {
-    setLine(guessLine, shot.CB, far);
+  if (mode === 'cue'){
+    setLine(guessLine, shot.CB, Gc || far);
     const back = add(shot.CB, mul(guessDir, -R-0.2));
-    const tail = add(back, mul(guessDir, -4.5));
-    cue.visible = true; orientCue(back, tail);
+    cue.visible = true; orientCue(back, add(back, mul(guessDir, -4.5)));
+  } else if (mode === 'ghost'){
+    setLine(guessLine, shot.CB, Gc || far);
+    if (Gc){ guessGhost.position.set(Gc.x, R, Gc.z); guessGhost.visible = true; }
+  } else { // point — dot sits where the cue will strike the object ball
+    const dotPos = Gc ? add(shot.OB, mul(norm(sub(Gc, shot.OB)), R)) : far;
+    guessDot.position.set(dotPos.x, R, dotPos.z); guessDot.visible = true;
+    setLine(guessLine, shot.CB, Gc || far);
   }
+  // live predicted object-ball path — only with assist so quiz stays honest
+  const assist = (gameMode==='learn' || showHintChk.checked);
+  if (Gc && assist){
+    const oDir = norm(sub(shot.OB, Gc));
+    const pd = pocketDistance(shot.OB, oDir);
+    const reach = pd.dist < CAPTURE ? pd.reach : distToRail(shot.OB, oDir);
+    setLine(obPredLine, shot.OB, add(shot.OB, mul(oDir, Math.min(reach, 30))));
+  } else obPredLine.visible = false;
 }
 
 // ---------- physics ----------
@@ -496,10 +542,11 @@ function applyResult(a){
   stats.att++;
   const b = buckets.find(x=> shot.degTheta >= x.lo && shot.degTheta < x.hi);
   if (b) b.att++;
+  const dNote = `Góc cắt ${shot.degTheta}° · ngắm lệch ${(2*Math.sin(shot.theta)).toFixed(2)}R · ${fractionName(shot.theta)}`;
   if (a.whiff){
     stats.streak = 0;
-    setFeedback(`<span class="err bad">Trượt hẳn</span><br>Đường cơ không chạm được bi — lệch quá nhiều.` +
-      angleNote());
+    setFeedback(`<span class="err bad">Trượt hẳn</span><br>Đường cơ không chạm được bi — lệch quá nhiều.` + angleNote());
+    showBanner(`<span class="bad">Trượt hẳn</span>`, `Không chạm bi · ${dNote}`);
   } else {
     stats.sumErr += a.angErr; stats.scored++;
     if (b) b.sumErr += a.angErr;
@@ -507,13 +554,25 @@ function applyResult(a){
     else stats.streak = 0;
     const e = a.angErr;
     const cls = e < 1.5 ? 'ok' : e < 4 ? 'mid' : 'bad';
-    const verdict = a.potted ? `<span class="err ok">VÀO LỖ! 🎉</span>`
-                             : `<span class="err ${cls}">Trượt</span>`;
-    setFeedback(`${verdict}&nbsp; lệch <b>${e.toFixed(1)}°</b>` + angleNote());
+    const vtxt = a.potted ? `<span class="ok">VÀO LỖ! 🎉</span>` : `<span class="${cls}">Trượt</span>`;
+    setFeedback(`<span class="err">${vtxt}</span>&nbsp; lệch <b>${e.toFixed(1)}°</b>` + angleNote());
+    showBanner(`${vtxt} <span style="font-size:15px">lệch ${e.toFixed(1)}°</span>`, dNote);
   }
   updateKPIs();
   revealAnswer(a);
+  updateFab();
   if (a.potted && autoNextChk.checked) setTimeout(()=>{ if(phase==='result') newShot(); }, 1300);
+}
+function showBanner(v, d){
+  const el = document.getElementById('banner');
+  el.innerHTML = `<div class="v">${v}</div><div class="d">${d}</div>`;
+  el.style.display = 'block';
+}
+function hideBanner(){ document.getElementById('banner').style.display = 'none'; }
+function updateFab(){
+  const f = document.getElementById('fabShoot');
+  if (phase === 'result'){ f.textContent = 'TIẾP ▶'; f.style.background = '#2563eb'; }
+  else { f.textContent = 'BẮN'; f.style.background = '#16a34a'; }
 }
 function angleNote(){
   const t = shot.theta;
@@ -562,19 +621,23 @@ function revealAnswer(a){
 // ---------- round control ----------
 function newShot(){
   shot = randShot();
-  guessDir = null; phase = 'aim'; anim = null;
+  phase = 'aim'; anim = null;
   cueBall.position.set(shot.CB.x, R, shot.CB.z);
   objBall.position.set(shot.OB.x, R, shot.OB.z);
   objBall.visible = true;
   ghostTrue.visible = guessGhost.visible = guessDot.visible = cue.visible = false;
-  guessLine.visible = idealLine.visible = obIdealLine.visible = cuePathLine.visible = false;
+  guessLine.visible = idealLine.visible = obIdealLine.visible = cuePathLine.visible = obPredLine.visible = false;
   pocketMeshes.forEach((m,i)=> m.visible = (i===shot.pkIdx));
+  hideBanner(); updateFab();
+  // start aim pointing straight at the object ball; player nudges from there
+  aimAngle = Math.atan2(shot.OB.z - shot.CB.z, shot.OB.x - shot.CB.x);
   applyHintVisibility();
   updateHUD();
   setFeedback(gameMode==='learn'
-    ? 'Nhìn góc + bi ma, tập ngắm rồi bấm <b>Bắn</b>.'
-    : 'Ngắm điểm rồi bấm <b>Bắn</b>. Góc được giấu — đoán đi!');
+    ? 'Kéo ở vùng trống để chỉnh hướng, canh bi ma rồi bấm <b>BẮN</b>.'
+    : 'Kéo để ngắm (góc giấu), rồi bấm <b>BẮN</b> — đoán đi!');
   placeCamera();
+  applyAim();   // show the aim preview immediately
 }
 function applyHintVisibility(){
   const show = (gameMode==='learn') || showHintChk.checked;
@@ -582,6 +645,7 @@ function applyHintVisibility(){
     ghostTrue.position.set(shot.G.x,R,shot.G.z); ghostTrue.visible = true;
     setLine(idealLine, shot.CB, shot.G);
   } else if (phase==='aim'){ ghostTrue.visible = false; idealLine.visible = false; }
+  if (phase==='aim' && guessDir) drawPreview();   // refresh assist path toggle
   updateHUD();
 }
 function updateHUD(){
@@ -612,7 +676,7 @@ document.getElementById('modeRow').addEventListener('click', e=>{
   mode = b.dataset.mode;
   [...e.currentTarget.children].forEach(x=>x.classList.toggle('on', x===b));
   guessGhost.visible = guessDot.visible = cue.visible = false;
-  if (guessDir && phase==='aim'){ const far=add(shot.CB,mul(guessDir,8)); drawGuess(far); }
+  if (guessDir && phase==='aim') drawPreview();
 });
 document.getElementById('viewRow').addEventListener('click', e=>{
   const b = e.target.closest('button'); if(!b) return;
@@ -622,6 +686,8 @@ document.getElementById('viewRow').addEventListener('click', e=>{
 });
 document.getElementById('shootBtn').onclick = shoot;
 document.getElementById('nextBtn').onclick = newShot;
+document.getElementById('fabShoot').onclick = ()=>{ if (phase==='result') newShot(); else shoot(); };
+document.getElementById('fabNext').onclick = newShot;
 showHintChk.onchange = applyHintVisibility;
 showCueChk.onchange = ()=>{ if(phase==='result'&&anim) revealAnswer(anim); };
 drillSel.onchange = newShot;
@@ -691,6 +757,10 @@ addEventListener('resize', ()=>{
 
 updateKPIs();
 newShot();
+if (innerWidth < 580){   // mobile coach hint (bottom bar is hidden on phones)
+  showBanner('👆 Kéo vùng trống để ngắm', 'rồi bấm BẮN · dùng 2 ngón để xoay bàn');
+  setTimeout(hideBanner, 5000);
+}
 tick();
 </script>
 </body>
