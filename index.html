@@ -69,6 +69,9 @@
   #fabShoot { width:82px; height:82px; background:#16a34a; color:#fff; font-size:17px; }
   #fabShoot:active { background:#15803d; }
   #fabNext { width:58px; height:58px; background:rgba(51,65,85,.95); color:#e6edf3; font-size:22px; }
+  /* touch devices + short (landscape phone) screens: always show shoot/next buttons */
+  @media (pointer: coarse){ #fabs { display:flex; } .hint { display:none; } }
+  @media (max-height: 480px){ #fabs { display:flex; } .hint { display:none; } .panel{ max-height: calc(100vh - 16px);} }
   @media (max-width: 580px){
     #fabs { display:flex; }
     .hint { display:none; }
@@ -181,6 +184,7 @@ const POCKETS = [
   {x:-HL,z:-HW},{x:HL,z:-HW},{x:-HL,z:HW},{x:HL,z:HW},{x:0,z:-HW},{x:0,z:HW}
 ];
 const THETAS = [5,8,10,12,15,18,20,22,25,28,30,35,40,45,50];
+const isMobile = () => matchMedia('(pointer: coarse)').matches || innerWidth < 580;
 
 // ---------- scene ----------
 const app = document.getElementById('app');
@@ -256,19 +260,26 @@ const guessDot = new THREE.Mesh(new THREE.SphereGeometry(0.09,20,20),
   new THREE.MeshBasicMaterial({ color:0x38bdf8 }));
 guessDot.visible = false; scene.add(guessDot);
 
-function mkLine(color){
-  const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]);
-  const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color }));
-  scene.add(l); return l;
+// aim/guide lines as solid 3D rods (real thickness) so they're always visible,
+// unlike WebGL 1px lines which vanish on high-DPI phone screens over the felt.
+const _upY = new THREE.Vector3(0,1,0);
+function mkLine(color, radius=0.045){
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 1, 12),
+    new THREE.MeshBasicMaterial({ color }));
+  m.visible = false; scene.add(m); return m;
 }
-const guessLine = mkLine(0x38bdf8);
-const idealLine = mkLine(0x4ade80);
-const obIdealLine = mkLine(0x4ade80);
-const cuePathLine = mkLine(0xfbbf24);
-const obPredLine = mkLine(0x7dd3fc);   // live predicted object-ball path (assist)
-[guessLine,idealLine,obIdealLine,cuePathLine,obPredLine].forEach(l=>l.visible=false);
+const guessLine   = mkLine(0x38bdf8, 0.022);   // thin, but a solid rod so it never vanishes on phones
+const idealLine   = mkLine(0x4ade80, 0.018);
+const obIdealLine = mkLine(0x4ade80, 0.016);
+const cuePathLine = mkLine(0xfbbf24, 0.02);
+const obPredLine  = mkLine(0x7dd3fc, 0.02);
 function setLine(line, a, b){
-  line.geometry.setFromPoints([new THREE.Vector3(a.x,R,a.z), new THREE.Vector3(b.x,R,b.z)]);
+  const A = new THREE.Vector3(a.x,R,a.z), B = new THREE.Vector3(b.x,R,b.z);
+  const dir = new THREE.Vector3().subVectors(B,A);
+  const L = dir.length() || 0.001;
+  line.position.copy(A).add(B).multiplyScalar(0.5);
+  line.scale.set(1, L, 1);
+  line.quaternion.setFromUnitVectors(_upY, dir.clone().normalize());
   line.visible = true;
 }
 
@@ -291,7 +302,7 @@ const deg = r=>r*180/Math.PI;
 let shot = null;
 let guessDir = null;
 let aimAngle = 0, aimStartX = 0, aimStartAngle = 0;
-const AIM_SENS = 0.0042;   // touch: rad per px of horizontal drag
+const AIM_SENS = 0.0026;   // touch: rad per px of horizontal drag (lower = finer control)
 let phase = 'aim';
 let gameMode = 'learn', mode = 'point', viewMode = 'real';
 let targetPocketIndex = 0;
@@ -319,7 +330,7 @@ function randShot(){
     const P = V(pk.x, pk.z);
     const OB = V((Math.random()*2-1)*(HL-2.5), (Math.random()*2-1)*(HW-2.0));
     const dOP = sub(P, OB);
-    if (len(dOP) < 4) continue;
+    if (len(dOP) < 7) continue;   // keep the object ball a decent distance from the pocket
     const that = norm(dOP);
     const G = sub(OB, mul(that, D));
     const theta = degTheta * Math.PI/180;
@@ -353,7 +364,7 @@ function placeCamera(){
     polar = 0.5 + Math.random()*0.8;
     radius = dCO*0.7 + 7 + Math.random()*6;
   } else { polar = 0.72; radius = dCO*0.8 + 10; }
-  if (innerWidth < 580) radius = Math.max(7, radius * 0.72);   // zoom in on phones: bigger balls, easier aim
+  if (isMobile()) radius = Math.max(8, radius * 0.92);   // slightly wider default on phones
   updateCam();
 }
 function updateCam(){
@@ -701,7 +712,7 @@ function setPanel(open){
 }
 document.getElementById('collapseBtn').onclick = ()=> setPanel(false);
 showPanelBtn.onclick = ()=> setPanel(true);
-if (innerWidth < 580) setPanel(false);   // start collapsed on phones
+if (isMobile()) setPanel(false);   // start collapsed on phones / touch devices
 
 addEventListener('keydown', e=>{
   if (e.target.tagName==='SELECT') return;
@@ -757,7 +768,7 @@ addEventListener('resize', ()=>{
 
 updateKPIs();
 newShot();
-if (innerWidth < 580){   // mobile coach hint (bottom bar is hidden on phones)
+if (isMobile()){   // mobile coach hint (bottom bar is hidden on touch devices)
   showBanner('👆 Kéo vùng trống để ngắm', 'rồi bấm BẮN · dùng 2 ngón để xoay bàn');
   setTimeout(hideBanner, 5000);
 }
