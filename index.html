@@ -318,7 +318,6 @@ function randShot(){
 // ---------- camera ----------
 let camTarget = new THREE.Vector3(0,R,0);
 let az = 0, polar = 1.0, radius = 18;
-let orbiting = false, lastX=0, lastY=0;
 
 function placeCamera(){
   const v = sub(shot.CB, shot.OB);
@@ -333,6 +332,7 @@ function placeCamera(){
     polar = 0.5 + Math.random()*0.8;
     radius = dCO*0.7 + 7 + Math.random()*6;
   } else { polar = 0.72; radius = dCO*0.8 + 10; }
+  if (innerWidth < 580) radius = Math.max(7, radius * 0.72);   // zoom in on phones: bigger balls, easier aim
   updateCam();
 }
 function updateCam(){
@@ -354,6 +354,7 @@ const pointers = new Map();
 let gesture = null;          // 'aim' | 'orbit'
 let lastCentroid = null, pinchDist = 0;
 const el = renderer.domElement;
+const ORBIT_SENS = 0.005;
 
 function centroid(){
   let x=0,y=0,n=0; for (const p of pointers.values()){ x+=p.x; y+=p.y; n++; }
@@ -369,11 +370,14 @@ el.addEventListener('contextmenu', e=>e.preventDefault());
 el.addEventListener('pointerdown', e=>{
   el.setPointerCapture && el.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, {x:e.clientX, y:e.clientY});
-  if (pointers.size === 1){
-    if (e.pointerType==='mouse' && (e.button===2 || e.shiftKey)){ gesture='orbit'; lastCentroid=centroid(); }
-    else { gesture='aim'; if (phase==='aim') aimAt(e); }
-  } else if (pointers.size === 2){
+  if (pointers.size >= 2){
+    // two (or more) fingers → deliberate camera control; abandon any aim gesture
     gesture='orbit'; lastCentroid=centroid(); pinchDist=twoDist();
+  } else {
+    // first/only pointer
+    if (e.pointerType==='mouse' && (e.button===2 || e.shiftKey)){ gesture='orbit'; lastCentroid=centroid(); }
+    else if (phase==='aim'){ gesture='aim'; aimAt(e); }
+    else gesture=null;
   }
 });
 addEventListener('pointermove', e=>{
@@ -381,16 +385,20 @@ addEventListener('pointermove', e=>{
   p.x=e.clientX; p.y=e.clientY;
   if (gesture==='orbit'){
     const c=centroid();
-    if (lastCentroid){ az -= (c.x-lastCentroid.x)*0.006; polar -= (c.y-lastCentroid.y)*0.006; }
+    if (lastCentroid){
+      az   += (c.x-lastCentroid.x)*ORBIT_SENS;   // grab-the-table feel (fixed: was reversed)
+      polar -= (c.y-lastCentroid.y)*ORBIT_SENS;
+    }
     lastCentroid=c;
     if (pointers.size>=2){ const d=twoDist(); if (pinchDist && d){ radius=clampR(radius*pinchDist/d); } pinchDist=d; }
     updateCam();
-  } else if (gesture==='aim' && phase==='aim'){ aimAt(e); }
+  } else if (gesture==='aim' && pointers.size===1 && phase==='aim'){ aimAt(e); }
 });
 function endPointer(e){
   pointers.delete(e.pointerId);
-  if (pointers.size===0) gesture=null;
-  else { gesture='orbit'; lastCentroid=centroid(); pinchDist=twoDist(); } // keep orbiting with remaining finger
+  // once a finger lifts, stop the current gesture; a fresh touch starts a new one.
+  // (prevents a leftover finger from accidentally orbiting or re-aiming)
+  gesture = null; lastCentroid = null; pinchDist = 0;
 }
 addEventListener('pointerup', endPointer);
 addEventListener('pointercancel', endPointer);
