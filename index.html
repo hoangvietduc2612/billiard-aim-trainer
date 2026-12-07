@@ -71,7 +71,13 @@
   #fabNext { width:58px; height:58px; background:rgba(51,65,85,.95); color:#e6edf3; font-size:22px; }
   /* touch devices + short (landscape phone) screens: always show shoot/next buttons */
   @media (pointer: coarse){ #fabs { display:flex; } .hint { display:none; } }
-  @media (max-height: 480px){ #fabs { display:flex; } .hint { display:none; } .panel{ max-height: calc(100vh - 16px);} }
+  @media (max-height: 480px){
+    #fabs { display:flex; } .hint { display:none; } .panel{ max-height: calc(100vh - 16px); }
+    /* landscape: move the angle readout to the top-right corner so it doesn't cover the table */
+    .hud { left:auto; right:14px; transform:none; top:8px; text-align:right; }
+    .hud .ang { font-size:22px; } .hud .meta { font-size:10px; }
+    #banner { top:8px; }
+  }
   @media (max-width: 580px){
     #fabs { display:flex; }
     .hint { display:none; }
